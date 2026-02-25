@@ -1,0 +1,9 @@
+server/.env
+server/node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+node_modules/

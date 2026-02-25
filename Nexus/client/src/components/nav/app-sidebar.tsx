@@ -1,0 +1,951 @@
+'use client';
+
+import * as React from "react"
+import { useLocation, useNavigate } from "react-router-dom"
+import {
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  CornerDownRight,
+  Bold,
+  ChevronRight,
+  Eraser,
+  File,
+  FileText,
+  Film,
+  Heading1,
+  Highlighter,
+  Image,
+  Italic,
+  Link,
+  ListTodo,
+  Pen,
+  Plus,
+  Redo2,
+  Spline,
+  StickyNote,
+  Table,
+  Trash2,
+  Type,
+  Underline,
+  Undo2,
+  MessageSquare,
+  SquareDashed,
+} from "lucide-react"
+
+import { useCanvasStore } from "@/store/canvasStore";
+import { NavProjects } from "@/components/nav/nav-projects";
+import { NavUser } from "@/components/nav/nav-user";
+import { TeamSwitcher } from "@/components/nav/team-switcher";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useAuthStore } from "@/store/authStore";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarRail,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
+import { Separator } from "@/components/ui/separator";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { ColorPickerWithPalette } from "@/components/ui/color-picker-with-palette";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ImageUploadModal } from '@/components/modals/image-upload-modal';
+import { initialData } from "@/lib/data";
+import { RenameCanvasModal } from '@/components/modals/rename-canvas-modal';
+import { updateCanvas } from '@/lib/api';
+import { toast } from 'sonner';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuPortal,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Pencil, type LucideIcon } from "lucide-react";
+
+export type Project = {
+  id: string;
+  name: string;
+  url: string;
+  icon: LucideIcon;
+  isFavorite: boolean;
+};
+
+const arrowTools = [
+  { name: "Arrow Right", icon: ArrowRight, subType: 'right' },
+  { name: "Arrow Left", icon: ArrowLeft, subType: 'left' },
+  { name: "Arrow Up", icon: ArrowUp, subType: 'up' },
+  { name: "Arrow Down", icon: ArrowDown, subType: 'down' },
+  { name: "Corner Down Right", icon: CornerDownRight, subType: 'bent-down-right' },
+];
+
+const drawingTools = [
+    { name: "Pencil", icon: Pencil, isFunctional: true },
+    { name: "Pen", icon: Pen, isFunctional: false },
+    { name: "Highlighter", icon: Highlighter, isFunctional: false },
+]
+
+const textTools = [
+    { name: "Text", icon: Type, subType: 'plain' },
+    { name: "Text Card", icon: FileText, subType: 'textCard' },
+    { name: "Sticky Note", icon: StickyNote, subType: 'stickyNote' },
+    { name: "Checklist", icon: ListTodo, subType: 'checklist' },
+    { name: "Table", icon: Table, subType: 'table' },
+]
+
+const mediaTools = [
+    { name: "Image", icon: Image, type: 'image', disabled: false },
+    { name: "Embed Link", icon: Link, type: 'embed', disabled: true },
+    { name: "Upload File", icon: File, type: 'file', disabled: true },
+]
+
+const NavTools = ({ onImageToolClick }: { onImageToolClick: () => void }) => {
+  const { mode, setMode, undo, redo, addShapeAtViewportCenter } = useCanvasStore();
+  const isMobile = useIsMobile();
+
+  const toggleDrawMode = () => {
+    setMode(mode === 'draw' ? 'select' : 'draw');
+  };
+
+  const toggleEraserMode = () => {
+    setMode(mode === 'erase' ? 'select' : 'erase');
+  };
+
+  return (
+    <>
+      <SidebarGroup>
+        <SidebarGroupLabel>Actions</SidebarGroupLabel>
+        <SidebarMenu>
+          <SidebarMenuItem className="grid grid-cols-2 gap-2">
+            <SidebarMenuButton onClick={undo} className="justify-center" size="sm">
+              <Undo2 />
+              <span className="sr-only">Undo</span>
+            </SidebarMenuButton>
+            <SidebarMenuButton onClick={redo} className="justify-center" size="sm">
+              <Redo2 />
+              <span className="sr-only">Redo</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+
+      <Separator className="my-2" />
+
+      <SidebarGroup>
+        <SidebarGroupLabel>Tools</SidebarGroupLabel>
+        <SidebarMenu>
+          {/* Text Tools */}
+          <Collapsible asChild className="group/collapsible">
+            <SidebarMenuItem>
+              <CollapsibleTrigger asChild>
+                <SidebarMenuButton size="sm">
+                  <Type />
+                  <span>Text</span>
+                  <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                </SidebarMenuButton>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <SidebarMenuSub>
+                  {textTools.map((tool) => (
+                    <SidebarMenuSubItem key={tool.name}>
+                      <SidebarMenuSubButton
+                        className="text-sidebar-foreground/70"
+                        draggable={!isMobile}
+                        onClick={() => addShapeAtViewportCenter('text', tool.subType)}
+                        onDragStart={(e) => {
+                          if (isMobile) return;
+                          e.dataTransfer.setData("application/reactflow", "text");
+                          e.dataTransfer.setData("application/subtype", tool.subType);
+                          e.dataTransfer.effectAllowed = "move";
+                        }}
+                      >
+                        <tool.icon className="text-muted-foreground" />
+                        <span>{tool.name}</span>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
+                </SidebarMenuSub>
+              </CollapsibleContent>
+            </SidebarMenuItem>
+          </Collapsible>
+
+          {/* Shape Tools */}
+          {/* Arrow Tools */}
+          <Collapsible asChild className="group/collapsible">
+            <SidebarMenuItem>
+              <CollapsibleTrigger asChild>
+                <SidebarMenuButton size="sm">
+                  <ArrowRight />
+                  <span>Arrows</span>
+                  <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                </SidebarMenuButton>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <SidebarMenuSub>
+                  {arrowTools.map((tool) => (
+                    <SidebarMenuSubItem key={tool.name}>
+                      <SidebarMenuSubButton
+                        className="text-sidebar-foreground/70"
+                        draggable={!isMobile}
+                        onClick={() => addShapeAtViewportCenter('arrow', tool.subType)}
+                        onDragStart={(e) => {
+                          if (isMobile) return;
+                          e.dataTransfer.setData("application/reactflow", "arrow");
+                          e.dataTransfer.setData("application/subtype", tool.subType);
+                          e.dataTransfer.effectAllowed = "move";
+                        }}
+                      >
+                        <tool.icon className="text-muted-foreground" />
+                        <span>{tool.name}</span>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
+                </SidebarMenuSub>
+              </CollapsibleContent>
+            </SidebarMenuItem>
+          </Collapsible>
+
+          {/* Emoji Tool */}
+          {/* Range Select Tool */}
+          <SidebarMenuItem>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <SidebarMenuButton
+                  onClick={() => setMode(mode === 'rangeSelect' ? 'select' : 'rangeSelect')}
+                  isActive={mode === 'rangeSelect'}
+                  size="sm"
+                  className="min-h-[44px]"
+                >
+                  <SquareDashed />
+                  <span>範囲選択</span>
+                </SidebarMenuButton>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>ドラッグで複数選択</p>
+              </TooltipContent>
+            </Tooltip>
+          </SidebarMenuItem>
+
+          {/* Connector Tool */}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              onClick={() => setMode(mode === 'connector' ? 'select' : 'connector')}
+              isActive={mode === 'connector'}
+              size="sm"
+            >
+              <Spline />
+              <span>Connector</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+
+          {/* Drawing Tools */}
+          <Collapsible asChild className="group/collapsible">
+              <SidebarMenuItem>
+                  <CollapsibleTrigger asChild>
+                      <SidebarMenuButton size="sm">
+                          <Pencil />
+                          <span>Draw</span>
+                          <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                      </SidebarMenuButton>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                      <SidebarMenuSub>
+                          {drawingTools.map((tool) => (
+                              <SidebarMenuSubItem key={tool.name}>
+                                  <SidebarMenuSubButton
+                                      onClick={tool.isFunctional ? toggleDrawMode : undefined}
+                                      className="text-sidebar-foreground/70"
+                                      isActive={tool.isFunctional && mode === 'draw'}
+                                  >
+                                      <tool.icon className="text-muted-foreground" />
+                                      <span>{tool.name}</span>
+                                  </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                          ))}
+                      </SidebarMenuSub>
+                  </CollapsibleContent>
+              </SidebarMenuItem>
+          </Collapsible>
+
+          {/* Media Tools */}
+          <Collapsible asChild className="group/collapsible">
+            <SidebarMenuItem>
+              <CollapsibleTrigger asChild>
+                <SidebarMenuButton size="sm">
+                  <Film />
+                  <span>Media</span>
+                  <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                </SidebarMenuButton>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <SidebarMenuSub>
+                  {mediaTools.map((tool) => (
+                    <SidebarMenuSubItem key={tool.name}>
+                      <SidebarMenuSubButton
+                        className="text-sidebar-foreground/70"
+                        onClick={() => {
+                          if (tool.type === 'image') {
+                            addShapeAtViewportCenter('image');
+                          }
+                        }}
+                        draggable={!isMobile}
+                        onDragStart={(e) => {
+                          if (isMobile) return;
+                          if (tool.type === 'image') {
+                            e.dataTransfer.setData("application/reactflow", "image");
+                            e.dataTransfer.effectAllowed = "move";
+                          }
+                        }}
+                      >
+                        <tool.icon className="text-muted-foreground" />
+                        <span>{tool.name}</span>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
+                </SidebarMenuSub>
+              </CollapsibleContent>
+            </SidebarMenuItem>
+          </Collapsible>
+
+          {/* Eraser */}
+          <SidebarMenuItem>
+              <SidebarMenuButton
+                  onClick={toggleEraserMode}
+                  isActive={mode === 'erase'}
+                  size="sm"
+              >
+                  <Eraser />
+                  <span>Eraser</span>
+              </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+    </>
+  );
+};
+
+const PropertiesPanel = ({ shape }: { shape: import("@/pages/infinite-canvas").Shape }) => {
+  const { updateShapeAndPushHistory, deleteShape, selectShape } = useCanvasStore();
+
+  const handleDelete = () => {
+    deleteShape(shape.id);
+    selectShape(null);
+  };
+
+  return (
+    <SidebarGroup>
+      <div className="flex items-center justify-between px-4 pt-1 mb-2">
+        <SidebarGroupLabel>Properties</SidebarGroupLabel>
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={handleDelete}>
+                    <Trash2 className="h-4 w-4" />
+                    <span className="sr-only">Delete</span>
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent><p>Delete Shape</p></TooltipContent>
+        </Tooltip>
+      </div>
+      <div className="p-4 pt-0 space-y-4">
+        <ColorPickerWithPalette
+          id="color"
+          label="Color"
+          value={shape.type === 'arrow' ? shape.stroke : shape.fill}
+          onChange={(color) => {
+            if (shape.type === 'arrow') {
+              updateShapeAndPushHistory({ id: shape.id, stroke: color, fill: color });
+            } else {
+              updateShapeAndPushHistory({ id: shape.id, fill: color });
+            }
+          }}
+        />
+        <div className="grid gap-2">
+          <Label htmlFor="rotation">Rotation</Label>
+          <Input
+            id="rotation"
+            type="number"
+            value={shape.rotation || 0}
+            onChange={(e) => updateShapeAndPushHistory({ id: shape.id, rotation: parseInt(e.target.value, 10) || 0 })}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+            <div className="grid gap-2">
+                <Label htmlFor="pos-x">X</Label>
+                <Input id="pos-x" type="number" value={Math.round(shape.x)} onChange={(e) => updateShapeAndPushHistory({ id: shape.id, x: parseInt(e.target.value, 10) || 0 })} />
+            </div>
+            <div className="grid gap-2">
+                <Label htmlFor="pos-y">Y</Label>
+                <Input id="pos-y" type="number" value={Math.round(shape.y)} onChange={(e) => updateShapeAndPushHistory({ id: shape.id, y: parseInt(e.target.value, 10) || 0 })} />
+            </div>
+        </div>
+      </div>
+    </SidebarGroup>
+  )
+}
+
+const ConnectorPropertiesPanel = ({ shape }: { shape: import("@/pages/infinite-canvas").Shape }) => {
+    const { updateShapeAndPushHistory, deleteShape, selectShape } = useCanvasStore();
+
+    const handleDelete = () => {
+        deleteShape(shape.id);
+        selectShape(null);
+    };
+
+    return (
+        <SidebarGroup>
+            <div className="flex items-center justify-between px-4 pt-1 mb-2">
+                <SidebarGroupLabel>Connector Properties</SidebarGroupLabel>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" onClick={handleDelete}>
+                            <Trash2 className="h-4 w-4" />
+                            <span className="sr-only">Delete</span>
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent><p>Delete Connector</p></TooltipContent>
+                </Tooltip>
+            </div>
+            <div className="p-4 pt-0 space-y-4">
+                <ColorPickerWithPalette
+                    label="Stroke Color"
+                    value={shape.stroke}
+                    onChange={(color) => updateShapeAndPushHistory({ id: shape.id, stroke: color })}
+                />
+                <div>
+                    <Label>Stroke Width</Label>
+                    <Input
+                        type="number"
+                        value={shape.strokeWidth}
+                        onChange={(e) => updateShapeAndPushHistory({ id: shape.id, strokeWidth: parseInt(e.target.value, 10) || 1 })}
+                    />
+                </div>
+            </div>
+        </SidebarGroup>
+    )
+}
+
+const TablePropertiesPanel = ({ shape }: { shape: import("@/pages/infinite-canvas").Shape }) => {
+    const { updateShapeAndPushHistory, deleteShape, selectShape } = useCanvasStore();
+
+    const handleDelete = () => {
+        deleteShape(shape.id);
+        selectShape(null);
+    };
+
+    const addRow = () => {
+        const newRow = new Array(shape.tableData[0].length).fill({ text: '' });
+        const newTableData = [...shape.tableData, newRow];
+        const newRowHeights = [...shape.rowHeights, 40];
+        updateShapeAndPushHistory({ id: shape.id, tableData: newTableData, rowHeights: newRowHeights });
+    };
+
+    const removeRow = () => {
+        if (shape.tableData.length > 1) {
+            const newTableData = shape.tableData.slice(0, -1);
+            const newRowHeights = shape.rowHeights.slice(0, -1);
+            updateShapeAndPushHistory({ id: shape.id, tableData: newTableData, rowHeights: newRowHeights });
+        }
+    };
+
+    const addColumn = () => {
+        const newTableData = shape.tableData.map(row => [...row, { text: '' }]);
+        const newColumnWidths = [...shape.columnWidths, 150];
+        updateShapeAndPushHistory({ id: shape.id, tableData: newTableData, columnWidths: newColumnWidths });
+    };
+
+    const removeColumn = () => {
+        if (shape.tableData[0].length > 1) {
+            const newTableData = shape.tableData.map(row => row.slice(0, -1));
+            const newColumnWidths = shape.columnWidths.slice(0, -1);
+            updateShapeAndPushHistory({ id: shape.id, tableData: newTableData, columnWidths: newColumnWidths });
+        }
+    };
+
+
+
+    return (
+        <SidebarGroup>
+            <div className="flex items-center justify-between px-4 pt-1 mb-2">
+                <SidebarGroupLabel>Table Properties</SidebarGroupLabel>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" onClick={handleDelete}>
+                            <Trash2 className="h-4 w-4" />
+                            <span className="sr-only">Delete</span>
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent><p>Delete Table</p></TooltipContent>
+                </Tooltip>
+            </div>
+            <div className="p-4 pt-0 space-y-4">
+                <div className="grid grid-cols-2 gap-2">
+                    <Button onClick={addRow}><Plus className="h-4 w-4 mr-2" /> Row</Button>
+                    <Button onClick={removeRow} disabled={shape.tableData.length <= 1}><Trash2 className="h-4 w-4 mr-2" /> Row</Button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                    <Button onClick={addColumn}><Plus className="h-4 w-4 mr-2" /> Column</Button>
+                    <Button onClick={removeColumn} disabled={shape.tableData[0].length <= 1}><Trash2 className="h-4 w-4 mr-2" /> Column</Button>
+                </div>
+                <Separator />
+                <div>
+                    <Label>Border Color</Label>
+                    <Input
+                        type="color"
+                        value={shape.stroke}
+                        onChange={(e) => updateShapeAndPushHistory({ id: shape.id, stroke: e.target.value })}
+                    />
+                </div>
+                <div>
+                    <Label>Border Width</Label>
+                    <Input
+                        type="number"
+                        value={shape.strokeWidth}
+                        onChange={(e) => updateShapeAndPushHistory({ id: shape.id, strokeWidth: parseInt(e.target.value, 10) || 1 })}
+                    />
+                </div>
+                <Separator />
+                <div className="grid gap-2">
+                    <Label htmlFor="corner-radius">Corner Radius</Label>
+                    <Input id="corner-radius" type="number" value={shape.cornerRadius || 0} onChange={(e) => updateShapeAndPushHistory({ id: shape.id, cornerRadius: parseInt(e.target.value, 10) || 0 })} />
+                </div>
+                <ColorPickerWithPalette
+                    label="Background Color"
+                    value={shape.backgroundColor ?? '#FFFFFF'}
+                    onChange={(color) => updateShapeAndPushHistory({ id: shape.id, backgroundColor: color })}
+                />
+            </div>
+        </SidebarGroup>
+    )
+}
+
+const TextPropertiesPanel = ({ shape }: { shape: import("@/pages/infinite-canvas").Shape }) => {
+    const { updateShapeAndPushHistory, deleteShape, selectShape } = useCanvasStore();
+
+    const handleDelete = () => {
+        deleteShape(shape.id);
+        selectShape(null);
+    };
+
+    const handleFontStyleChange = (value: string[]) => {
+        const isBold = value.includes('bold');
+        const isItalic = value.includes('italic');
+        let fontStyle = 'normal';
+        if (isBold && isItalic) fontStyle = 'bold italic';
+        else if (isBold) fontStyle = 'bold';
+        else if (isItalic) fontStyle = 'italic';
+        updateShapeAndPushHistory({ id: shape.id, fontStyle });
+    }
+
+    const handleTextDecorationChange = (value: string[]) => {
+        const isUnderline = value.includes('underline');
+        updateShapeAndPushHistory({ id: shape.id, textDecoration: isUnderline ? 'underline' : 'normal' });
+    }
+
+    const fonts = ['Inter', 'Caveat', 'Roboto', 'Source Code Pro', 'Playfair Display'];
+
+    return (
+        <SidebarGroup>
+            <div className="flex items-center justify-between px-4 pt-1 mb-2">
+                <SidebarGroupLabel>Text Properties</SidebarGroupLabel>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" onClick={handleDelete}>
+                            <Trash2 className="h-4 w-4" />
+                            <span className="sr-only">Delete</span>
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent><p>Delete Item</p></TooltipContent>
+                </Tooltip>
+            </div>
+            <div className="p-4 pt-0 space-y-4">
+                <div className="grid gap-2">
+                    <Label>スタイル</Label>
+                    <ToggleGroup 
+                        type="multiple" 
+                        variant="outline"
+                        onValueChange={handleFontStyleChange}
+                        defaultValue={shape.fontStyle?.split(' ')}
+                    >
+                        <ToggleGroupItem value="bold" aria-label="Toggle bold">
+                            <Bold className="h-4 w-4" />
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="italic" aria-label="Toggle italic">
+                            <Italic className="h-4 w-4" />
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="underline" aria-label="Toggle underline" onClick={() => handleTextDecorationChange(shape.textDecoration === 'underline' ? [] : ['underline'])}>
+                            <Underline className="h-4 w-4" />
+                        </ToggleGroupItem>
+                    </ToggleGroup>
+                </div>
+                <div className="grid gap-2">
+                    <Label>配置</Label>
+                    <ToggleGroup 
+                        type="single" 
+                        variant="outline" 
+                        defaultValue={shape.align || 'left'}
+                        onValueChange={(value) => updateShapeAndPushHistory({ id: shape.id, align: value })}
+                    >
+                        <ToggleGroupItem value="left" aria-label="Toggle left">
+                            <AlignLeft className="h-4 w-4" />
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="center" aria-label="Toggle center">
+                            <AlignCenter className="h-4 w-4" />
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="right" aria-label="Toggle right">
+                            <AlignRight className="h-4 w-4" />
+                        </ToggleGroupItem>
+                    </ToggleGroup>
+                </div>
+                <div className="grid gap-2">
+                    <Label htmlFor="font-size">文字サイズ</Label>
+                    <Input id="font-size" type="number" min="8" max="120" value={shape.fontSize ?? 14} onChange={(e) => {
+                        const newSize = parseInt(e.target.value, 10) || 14;
+                        updateShapeAndPushHistory({ id: shape.id, fontSize: newSize, baseFontSize: newSize, baseWidth: shape.width });
+                    }} />
+                </div>
+                <div className="grid gap-2">
+                    <Label htmlFor="opacity">Opacity</Label>
+                    <div className="flex items-center gap-2">
+                        <Input 
+                            id="opacity" 
+                            type="number" 
+                            min="0" 
+                            max="100" 
+                            value={Math.round((shape.opacity ?? 1) * 100)} 
+                            onChange={(e) => {
+                                const percentage = parseInt(e.target.value, 10) || 0;
+                                updateShapeAndPushHistory({ id: shape.id, opacity: Math.max(0, Math.min(100, percentage)) / 100 });
+                            }}
+                        />
+                        <span className="text-sm text-muted-foreground">%</span>
+                    </div>
+                </div>
+
+                <Separator className="my-2" />
+                <SidebarGroupLabel>Colors</SidebarGroupLabel>
+                <div className="space-y-4">
+                    {(shape.subType === 'textCard' || shape.subType === 'comment') && (
+                        <ColorPickerWithPalette
+                            id="card-bg-color"
+                            label="Card"
+                            value={shape.backgroundColor ?? '#FFFFFF'}
+                            onChange={(color) => updateShapeAndPushHistory({ id: shape.id, backgroundColor: color })}
+                        />
+                    )}
+                    {(shape.subType === 'textCard' || shape.subType === 'comment') && (
+                        <ColorPickerWithPalette
+                            id="card-border-color"
+                            label="Border"
+                            value={shape.stroke ?? '#E0E0E0'}
+                            onChange={(color) => updateShapeAndPushHistory({ id: shape.id, stroke: color })}
+                        />
+                    )}
+                    {shape.subType === 'stickyNote' && (
+                        <ColorPickerWithPalette
+                            id="bg-color"
+                            label="Background"
+                            value={shape.backgroundColor ?? '#FFFFA5'}
+                            onChange={(color) => updateShapeAndPushHistory({ id: shape.id, backgroundColor: color })}
+                        />
+                    )}
+                </div>
+
+                {(shape.subType === 'textCard' || shape.subType === 'comment') && (
+                    <>
+                        <Separator className="my-4" />
+                        <SidebarGroupLabel>Card Properties</SidebarGroupLabel>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div className="grid gap-2">
+                                <Label htmlFor="corner-radius">Corners</Label>
+                                <Input id="corner-radius" type="number" value={shape.cornerRadius} onChange={(e) => updateShapeAndPushHistory({ id: shape.id, cornerRadius: parseInt(e.target.value, 10) || 0 })} />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="shadow-blur">Shadow</Label>
+                                <Input id="shadow-blur" type="number" value={shape.shadowBlur} onChange={(e) => updateShapeAndPushHistory({ id: shape.id, shadowBlur: parseInt(e.target.value, 10) || 0 })} />
+                            </div>
+                        </div>
+                    </>
+                )}
+            </div>
+        </SidebarGroup>
+    )
+}
+
+const DrawProperties = () => {
+  const { strokeColor, setStrokeColor, strokeWidth, setStrokeWidth, setMode } = useCanvasStore();
+
+  return (
+    <SidebarGroup>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton onClick={() => setMode('select')}>
+            <ArrowLeft />
+            <span>Sidebar</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <Separator />
+      <SidebarGroupLabel>Draw Properties</SidebarGroupLabel>
+      <div className="p-4 space-y-4">
+        <ColorPickerWithPalette
+          id="stroke-color"
+          label="Stroke Color"
+          value={strokeColor}
+          onChange={setStrokeColor}
+        />
+        <div className="grid gap-2">
+          <Label htmlFor="stroke-width">Stroke Width</Label>
+          <Input
+            id="stroke-width"
+            type="number"
+            value={strokeWidth}
+            onChange={(e) => setStrokeWidth(parseInt(e.target.value, 10) || 1)}
+          />
+        </div>
+      </div>
+    </SidebarGroup>
+  )
+}
+
+export function AppSidebar({ 
+  setCreateModalOpen, 
+  favoriteProjects,
+  otherProjects,
+  toggleFavorite,
+  onTrashCanvas,
+  trashedProjects,
+  onRestoreCanvas,
+  onPermanentDelete,
+  onRenameCanvas,
+  ...props 
+}: React.ComponentProps<typeof Sidebar> & { 
+  setCreateModalOpen: (isOpen: boolean) => void;
+  favoriteProjects: Project[];
+  otherProjects: Project[];
+  toggleFavorite: (projectId: string) => void;
+  onTrashCanvas: (projectId: string) => void;
+  trashedProjects: Project[];
+  onRestoreCanvas: (projectId: string) => void;
+  onPermanentDelete: (projectId: string) => void;
+  onRenameCanvas: (projectId: string, newName: string) => void;
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isCanvasOpen = location.pathname.startsWith('/app/canvas') || location.pathname.startsWith('/canvas/');
+
+  const [isImageModalOpen, setIsImageModalOpen] = React.useState(false);
+  const [isRenameModalOpen, setIsRenameModalOpen] = React.useState(false);
+  const [renamingCanvas, setRenamingCanvas] = React.useState<{ id: string; name: string } | null>(null);
+
+  const { selectedIds, shapes, mode, addShape, deleteSelectedShapes } = useCanvasStore();
+  const selectedShape = selectedIds.length === 1 ? shapes.find((shape) => shape.id === selectedIds[0]) : null;
+
+    const handleAddImage = (src: string, width: number, height: number) => {
+    addShape({
+        id: String(Date.now()),
+        type: 'image',
+        src,
+        x: 100,
+        y: 100,
+        width,
+        height,
+        fill: '', // Required by Shape type, not used by image
+        rotation: 0,
+        shadowBlur: 0,
+    });
+  }
+
+  const handleRenameClick = (projectId: string) => {
+    const canvasToRename = [...favoriteProjects, ...otherProjects].find(p => p.id === projectId);
+    if (canvasToRename) {
+      setRenamingCanvas({ id: canvasToRename.id, name: canvasToRename.name });
+      setIsRenameModalOpen(true);
+    }
+  };
+
+  const handleRename = async (newName: string) => {
+    if (!renamingCanvas) return;
+
+    try {
+      await updateCanvas(renamingCanvas.id, { name: newName });
+      onRenameCanvas(renamingCanvas.id, newName);
+      toast.success('Canvas renamed successfully!');
+    } catch (error) {
+      toast.error('Failed to rename canvas.');
+    } finally {
+      setIsRenameModalOpen(false);
+      setRenamingCanvas(null);
+    }
+  };
+
+  const renderCanvasSidebar = () => {
+    if (mode === 'draw') {
+      return <DrawProperties />;
+    }
+
+    if (selectedIds.length > 1) {
+        return (
+          <SidebarGroup>
+            <SidebarGroupLabel>{selectedIds.length} 個の図形を選択中</SidebarGroupLabel>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton onClick={deleteSelectedShapes} size="sm" className="text-destructive hover:text-destructive">
+                  <Trash2 />
+                  <span>削除</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+        );
+    }
+
+    if (selectedShape) {
+        if (selectedShape.type === 'text') {
+            if (selectedShape.subType === 'table') {
+                return <TablePropertiesPanel shape={selectedShape} />;
+            }
+            return <TextPropertiesPanel shape={selectedShape} />;
+        }
+        if (selectedShape.type === 'connector') {
+            return <ConnectorPropertiesPanel shape={selectedShape} />;
+        }
+        return <PropertiesPanel shape={selectedShape} />;
+    }
+
+    return (
+      <>
+        <SidebarGroup>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={() => navigate('/app')} size="sm">
+                <ArrowLeft />
+                <span>Back to Home</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
+        <Separator />
+        <NavTools onImageToolClick={() => setIsImageModalOpen(true)} />
+      </>
+    );
+  };
+
+  return (
+    <Sidebar collapsible="icon" variant="floating" className="bg-black/50 backdrop-blur-sm" {...props}>
+        <ImageUploadModal 
+            isOpen={isImageModalOpen} 
+            onClose={() => setIsImageModalOpen(false)} 
+            onImageAdd={handleAddImage} 
+        />
+        {renamingCanvas && (
+          <RenameCanvasModal
+            isOpen={isRenameModalOpen}
+            onClose={() => setIsRenameModalOpen(false)}
+            onRename={handleRename}
+            currentName={renamingCanvas.name}
+          />
+        )}
+
+
+      <SidebarHeader>
+        <TeamSwitcher teams={initialData.teams} />
+      </SidebarHeader>
+      <SidebarContent>
+        {isCanvasOpen ? (
+          renderCanvasSidebar()
+        ) : (
+          <div className="flex flex-col gap-2">
+            <SidebarGroup>
+                <SidebarMenu>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton onClick={() => setCreateModalOpen(true)} size="sm">
+                            <Plus/>
+                            <span>New Canvas</span>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                </SidebarMenu>
+            </SidebarGroup>
+            <NavProjects projects={favoriteProjects} label="Favorites" onToggleFavorite={toggleFavorite} onTrash={onTrashCanvas} onRename={handleRenameClick} />
+            <NavProjects projects={otherProjects} label="All Canvases" onToggleFavorite={toggleFavorite} onTrash={onTrashCanvas} onRename={handleRenameClick} />
+            <SidebarGroup>
+                <SidebarMenu>
+                    <SidebarMenuItem>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <SidebarMenuButton size="sm">
+                                    <Trash2/>
+                                    <span>Trash</span>
+                                </SidebarMenuButton>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent className="min-w-44 rounded-lg bg-black/50 backdrop-blur-sm border-none" side="right" align="end" sideOffset={14}>
+                                <DropdownMenuLabel>Trash</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                {trashedProjects.length > 0 ? (
+                                    trashedProjects.map((item) => (
+                                        <DropdownMenuSub key={item.id}>
+                                            <DropdownMenuSubTrigger>
+                                                <item.icon className="mr-2 h-4 w-4" />
+                                                <span>{item.name}</span>
+                                            </DropdownMenuSubTrigger>
+                                            <DropdownMenuPortal>
+                                                <DropdownMenuSubContent className="rounded-lg bg-black/50 backdrop-blur-sm border-none">
+                                                    <DropdownMenuItem onSelect={() => onRestoreCanvas(item.id)}>
+                                                        <Undo2 className="mr-2 h-4 w-4" />
+                                                        <span>Restore</span>
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem className="text-red-500 focus:text-red-500" onSelect={() => onPermanentDelete(item.id)}>
+                                                        <Trash2 className="mr-2 h-4 w-4" />
+                                                        <span>Delete Permanently</span>
+                                                    </DropdownMenuItem>
+                                                </DropdownMenuSubContent>
+                                            </DropdownMenuPortal>
+                                        </DropdownMenuSub>
+                                    ))
+                                ) : (
+                                    <DropdownMenuItem disabled>Trash is empty</DropdownMenuItem>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </SidebarMenuItem>
+                </SidebarMenu>
+            </SidebarGroup>
+          </div>
+        )}
+      </SidebarContent>
+      <SidebarFooter className="mt-auto pb-4">
+        <div className="flex-grow">
+          <NavUser />
+        </div>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  )
+}

@@ -1,0 +1,10 @@
+{
+  "scripts": {
+    "test": "npm run test --prefix server && npm run test --prefix client",
+    "test:server": "npm run test --prefix server",
+    "test:client": "npm run test --prefix client"
+  },
+  "dependencies": {
+    "next-themes": "^0.4.6"
+  }
+}
